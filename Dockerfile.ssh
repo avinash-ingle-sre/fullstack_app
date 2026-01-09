@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1
+FROM alpine:latest
+
+# Install git and openssh
+RUN apk add --no-cache git openssh-client
+
+# Add GitHub to known hosts
+RUN mkdir -p /root/.ssh && \
+    ssh-keyscan github.com >> /root/.ssh/known_hosts
+
+WORKDIR /app
+
+# Clone private repository using SSH agent
+# (This is a demo - replace with your private repo)
+RUN --mount=type=ssh \
+    git clone git@github.com:example/private-repo.git . || \
+    echo "Demo: Would clone private repository here"
+
+CMD ["echo", "SSH demo completed"]

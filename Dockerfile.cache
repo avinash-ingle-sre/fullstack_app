@@ -1,0 +1,22 @@
+# syntax=docker/dockerfile:1
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies with cache mount
+# This persists npm cache between builds
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --only=production
+
+# Copy application code
+COPY . .
+
+# Build with cache mount for build artifacts
+RUN --mount=type=cache,target=/app/.cache \
+    npm run build 2>/dev/null || echo "No build script"
+
+EXPOSE 3000
+CMD ["node", "index.js"]

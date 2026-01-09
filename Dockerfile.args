@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+
+# Global args (available in all stages)
+ARG NODE_VERSION=18
+ARG ALPINE_VERSION=3.18
+
+FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS base
+
+# Build-specific args
+ARG BUILD_DATE
+ARG VERSION=latest
+ARG ENVIRONMENT=production
+
+# Use args in labels (best practice for metadata)
+LABEL org.opencontainers.image.created=${BUILD_DATE}
+LABEL org.opencontainers.image.version=${VERSION}
+LABEL environment=${ENVIRONMENT}
+
+WORKDIR /app
+
+# Install dependencies based on environment
+RUN if [ "$ENVIRONMENT" = "development" ]; then \
+        apk add --no-cache git curl vim; \
+    fi
+
+# Use cache mount with environment-specific cache
+RUN --mount=type=cache,target=/root/.npm,id=npm-${ENVIRONMENT} \
+    npm config set cache /root/.npm
+
+COPY package*.json ./
+RUN --mount=type=cache,target=/root/.npm,id=npm-${ENVIRONMENT} \
+    if [ "$ENVIRONMENT" = "development" ]; then \
+        npm ci; \
+    else \
+        npm ci --only=production; \
+    fi
+
+COPY . .
+
+# Build args don't persist in final image unless used in ENV
+ENV APP_VERSION=${VERSION}
+ENV NODE_ENV=${ENVIRONMENT}
+
+CMD ["node", "index.js"]

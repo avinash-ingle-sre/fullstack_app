@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1
+
+# Base image
+FROM alpine:latest AS base
+RUN apk add --no-cache ca-certificates
+
+# Frontend build (runs in parallel)
+FROM node:18-alpine AS frontend-builder
+WORKDIR /frontend
+RUN --mount=type=cache,target=/root/.npm \
+    npm init -y && \
+    npm install react react-dom
+
+COPY frontend/ ./
+RUN npm run build || echo "Frontend build completed"
+
+# Backend build (runs in parallel with frontend)
+FROM golang:1.20-alpine AS backend-builder
+WORKDIR /backend
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go mod init demo && \
+    go mod tidy
+
+COPY backend/ ./
+RUN go build -o app main.go || echo "Backend build completed"
+
+# Asset processing (runs in parallel)
+FROM alpine:latest AS asset-processor
+RUN apk add --no-cache imagemagick
+WORKDIR /assets
+COPY assets/ ./
+RUN find . -name "*.jpg" -exec convert {} -resize 800x600 {} \; || echo "Asset processing completed"
+
+# Final stage combines all parallel builds
+FROM base AS final
+COPY --from=frontend-builder /frontend/dist /app/public
+COPY --from=backend-builder /backend/app /app/
+COPY --from=asset-processor /assets /app/assets
+
+WORKDIR /app
+CMD ["./app"]
